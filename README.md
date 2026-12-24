@@ -55,7 +55,7 @@ idempotente: rodar de novo só ressincroniza senhas e permissões.
 ## Uso local
 
 ```bash
-export TF_STATE_BUCKET=...   # automotive-workshop-infra-k8s scripts/bootstrap-state.sh
+# TF_STATE_BUCKET é opcional: sem ele, o bucket da conta criado pelo infra-k8s
 scripts/tf.sh plan
 scripts/tf.sh apply
 scripts/bootstrap-databases.sh sql   # mostra o SQL com as senhas mascaradas
@@ -70,10 +70,12 @@ nem no log.
 ## CI (`.github/workflows/ci.yml`)
 
 - Todo push/PR: `fmt -check`, `validate`, `shellcheck`.
-- Com `CLOUD_DEPLOY_ENABLED=true`: push em `main` ou execução manual → `apply` + bootstrap.
+- Com `CLOUD_DEPLOY_ENABLED=true`: push ou execução manual na `main` → `apply` + bootstrap
+  (o Environment `producao` só aceita a `main`).
 - Configuração: Environment `producao` com `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-  `AWS_SESSION_TOKEN`; variáveis `CLOUD_DEPLOY_ENABLED`, `TF_STATE_BUCKET`, `AWS_REGION`,
-  `EKS_CLUSTER_NAME`.
+  `AWS_SESSION_TOKEN`; variáveis `CLOUD_DEPLOY_ENABLED`, `AWS_REGION`,
+  `EKS_CLUSTER_NAME` e, opcional, `TF_STATE_BUCKET`. O primeiro deploy completo é feito pelo
+  `scripts/first-deploy.sh` do `automotive-workshop-infra-k8s`.
 
 ## Validado localmente
 
