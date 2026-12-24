@@ -1,0 +1,11 @@
+.env
+*.local
+# Terraform: state and plans hold secrets; never commit them.
+.terraform/
+.terraform-*/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!terraform.tfvars.example
+kubeconfig*

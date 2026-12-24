@@ -1,0 +1,74 @@
+name: CI
+# Static validation on every push/PR. On main (the database is one instance for both
+# environments, D7) or a manual run, `terraform apply` followed by the database bootstrap —
+# only once the repository variable CLOUD_DEPLOY_ENABLED is "true", with the Learner Lab
+# credentials of the GitHub Environment (they expire after ~4 h: renew them — D1).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: "1.16.6"
+  KUBECTL_VERSION: "v1.36.5"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - run: terraform -chdir=terraform fmt -check -recursive -diff
+      - run: terraform -chdir=terraform init -backend=false -input=false
+      - run: terraform -chdir=terraform validate
+      - run: shellcheck scripts/*.sh
+
+  apply:
+    needs: [validate]
+    if: vars.CLOUD_DEPLOY_ENABLED == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: producao
+    concurrency:
+      group: infra-db
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      EKS_CLUSTER_NAME: ${{ vars.EKS_CLUSTER_NAME || 'automotive-workshop' }}
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Install kubectl
+        run: |
+          curl -fsSLo kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          curl -fsSLo kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl.sha256"
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+      - run: scripts/tf.sh apply -auto-approve
+      # Idempotent: also grants the function user SELECT on customers once the API's
+      # first migration created the table (re-run this workflow after it).
+      - run: scripts/bootstrap-databases.sh
+
+  deploy-skipped:
+    needs: [validate]
+    if: vars.CLOUD_DEPLOY_ENABLED != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "### Apply skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "CLOUD_DEPLOY_ENABLED is not true: the stack was validated, not applied." >> "$GITHUB_STEP_SUMMARY"

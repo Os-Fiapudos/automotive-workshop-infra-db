@@ -1,0 +1,2 @@
+state_bucket = "automotive-workshop-tfstate-<account-id>"
+# deletion_protection = true   # for the final demonstration
