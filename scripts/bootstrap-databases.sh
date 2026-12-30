@@ -132,7 +132,10 @@ fi
 
 umask 077
 build_sql no >"$work/bootstrap.sql"
-field "$master" password >"$work/password"
+# printf, not the jq output itself: its trailing newline would become part of PGPASSWORD.
+master_password=$(field "$master" password)
+printf '%s' "$master_password" >"$work/password"
+unset master_password
 master_host=$(field "$master" host)
 master_port=$(field "$master" port)
 
